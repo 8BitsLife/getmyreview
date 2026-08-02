@@ -1,0 +1,16 @@
+# The API key. This must never leave this machine — at the root of a
+# static deploy it would be readable at /tmdb-key.txt by anyone.
+tmdb-key.txt
+
+# Local tooling. None of it is part of the site.
+.claude/
+serve.js
+get-posters.js
+README.md
+
+# My own review screenshots — source material I typed the reviews from,
+# not something the gallery ever loads.
+images/new reviews/
+
+.DS_Store
+Thumbs.db

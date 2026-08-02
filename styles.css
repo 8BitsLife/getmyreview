@@ -1,0 +1,1056 @@
+/* ==================================================================
+   getmyreview
+   The posters carry every bit of colour in here. The interface stays
+   greyscale and out of the way — no washes, no tints, no chrome.
+   ================================================================== */
+
+:root{
+  --bg:      #0B0B0C;
+  --raise:   #111113;
+  --fg:      #EDEDEE;
+  --mid:     #9A9AA0;
+  --dim:     #6B6B72;
+  --line:    #1D1D20;
+  --line-2:  #2A2A2F;
+
+  --sans:'Inter Tight', ui-sans-serif, system-ui, -apple-system,
+         'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --serif:'Newsreader', ui-serif, Georgia, 'Times New Roman', serif;
+
+  --pad:  clamp(1.25rem, 5vw, 5.5rem);
+  --ease: cubic-bezier(.22,.61,.36,1);
+
+  /* ambient light — replaced at runtime with colours sampled off the
+     posters themselves, so the glow always belongs to the artwork */
+  --au-1:#243049;
+  --au-2:#3A2A40;
+  --au-3:#1F3A3C;
+}
+
+*,*::before,*::after{ box-sizing:border-box; }
+
+html{
+  -webkit-text-size-adjust:100%;
+  scroll-behavior:smooth;
+}
+
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--fg);
+  font-family:var(--sans);
+  font-size:1rem;
+  font-weight:400;
+  line-height:1.55;
+  letter-spacing:-.005em;
+  -webkit-font-smoothing:antialiased;
+}
+
+body.is-held{ overflow:hidden; }
+
+::selection{ background:var(--fg); color:var(--bg); }
+
+/* ==================  AURORA  ===================================
+   A fixed, heavily blurred wash sitting under everything. It drifts
+   slowly and never reacts to scroll — it's atmosphere, not feedback. */
+
+/* --au-strength and --au-scale are driven by the slider in the bar:
+   one control, turned up means brighter and faster at the same time. */
+.aurora{
+  position:fixed; inset:-30%;
+  z-index:0;
+  pointer-events:none;
+  opacity:var(--au-strength, .72);
+  filter:blur(100px) saturate(1.55);
+  transition:opacity .35s var(--ease);
+}
+
+/* nothing to draw at zero — stop the compositor working for no reason */
+[data-aurora="off"] .aurora,
+[data-aurora="off"] .aurora::before,
+[data-aurora="off"] .aurora::after{ animation-play-state:paused; }
+
+/* three blobs on three separate clocks — they never resync, which is
+   what stops it reading as a looping gradient */
+.aurora::before,
+.aurora::after,
+.aurora{ will-change:transform; }
+
+.aurora{
+  background:radial-gradient(38% 36% at 22% 28%, var(--au-1), transparent 66%);
+  transition:background 1.4s var(--ease), opacity .35s var(--ease);
+  animation:driftA calc(23s * var(--au-scale, 1)) ease-in-out infinite alternate;
+}
+
+.aurora::before,
+.aurora::after{
+  content:"";
+  position:absolute; inset:0;
+}
+
+.aurora::before{
+  background:radial-gradient(36% 34% at 78% 44%, var(--au-2), transparent 66%);
+  animation:driftB calc(31s * var(--au-scale, 1)) ease-in-out infinite alternate;
+}
+
+.aurora::after{
+  background:radial-gradient(42% 38% at 48% 84%, var(--au-3), transparent 66%);
+  animation:driftC calc(38s * var(--au-scale, 1)) ease-in-out infinite alternate;
+}
+
+@keyframes driftA{
+  0%  { transform:translate3d(0,0,0)      scale(1)    rotate(0deg);   }
+  50% { transform:translate3d(9%,6%,0)    scale(1.18) rotate(5deg);   }
+  100%{ transform:translate3d(-7%,-5%,0)  scale(1.06) rotate(-4deg);  }
+}
+@keyframes driftB{
+  0%  { transform:translate3d(0,0,0)      scale(1.04) rotate(0deg);   }
+  50% { transform:translate3d(-11%,7%,0)  scale(1.22) rotate(-6deg);  }
+  100%{ transform:translate3d(6%,-8%,0)   scale(1)    rotate(4deg);   }
+}
+@keyframes driftC{
+  0%  { transform:translate3d(0,0,0)      scale(1.1)  rotate(0deg);   }
+  50% { transform:translate3d(8%,-9%,0)   scale(1)    rotate(6deg);   }
+  100%{ transform:translate3d(-9%,5%,0)   scale(1.16) rotate(-5deg);  }
+}
+
+/* everything else rides above it */
+.bar, main, .foot{ position:relative; }
+main, .foot{ z-index:1; }
+
+img{ display:block; max-width:100%; }
+
+:focus-visible{ outline:2px solid var(--fg); outline-offset:3px; border-radius:2px; }
+
+/* ==================  THE CURTAIN  ==============================
+   Up until the posters and the board are actually there. The mark claps
+   on a loop while it waits — the same swing the header answers to — and
+   the meter is the aurora slider's track, because that's the language
+   the rest of the page speaks.                                      */
+
+.boot{
+  position:fixed; inset:0; z-index:100;
+  display:grid; place-items:center;
+  background:var(--bg);
+  transition:opacity .6s var(--ease), visibility .6s var(--ease);
+}
+.boot.is-done{ opacity:0; visibility:hidden; pointer-events:none; }
+
+/* nothing moves under the curtain */
+html.booting, html.booting body{ overflow:hidden; }
+/* and the entrances wait for an audience */
+html.booting .intro > *{ animation-play-state:paused; }
+
+.boot__stage{
+  display:flex; flex-direction:column; align-items:center;
+  gap:1.5rem;
+  width:min(220px, 56vw);
+}
+
+.boot__mark{ color:var(--fg); }
+.boot .mark__stick{
+  transform-box:view-box;
+  transform-origin:2.6px 9.6px;
+  animation:bootClap 1.75s var(--ease) infinite;
+}
+/* open, slam, rebound, slam, hold, and back up — the board's own physics */
+@keyframes bootClap{
+  0%, 16% { transform:rotate(0deg); }
+  27%     { transform:rotate(10.2deg); }
+  33%     { transform:rotate(6.4deg); }
+  39%     { transform:rotate(10.2deg); }
+  62%     { transform:rotate(10.2deg); }
+  80%,
+  100%    { transform:rotate(0deg); }
+}
+
+.boot__meter{
+  width:100%; height:3px;
+  border-radius:999px;
+  background:var(--line-2);
+  overflow:hidden;
+}
+.boot__fill{
+  display:block; width:0; height:100%;
+  border-radius:999px;
+  background:var(--fg);
+  transition:width .4s var(--ease);
+}
+
+.boot__line{
+  display:flex; justify-content:space-between; width:100%;
+  margin:0;
+  font-family:'IBM Plex Mono',ui-monospace,monospace;
+  font-size:.6875rem; letter-spacing:.11em;
+  color:var(--dim);
+}
+.boot__pct{ font-variant-numeric:tabular-nums; color:var(--mid); }
+
+/* ==================  BAR  ====================================== */
+
+.bar{
+  position:fixed; top:0; left:0; right:0; z-index:30;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:1.15rem var(--pad);
+  font-size:.8125rem; letter-spacing:-.01em;
+  color:var(--mid);
+  /* glass: let the aurora through, lean on blur rather than opacity */
+  background:color-mix(in srgb, var(--bg) 34%, transparent);
+  -webkit-backdrop-filter:blur(26px) saturate(1.9);
+  backdrop-filter:blur(26px) saturate(1.9);
+  border-bottom:1px solid transparent;
+  transition:border-color .3s var(--ease), background .3s var(--ease);
+}
+
+/* firms up just enough to stay legible once posters pass under it */
+.bar.is-stuck{
+  background:color-mix(in srgb, var(--bg) 52%, transparent);
+  border-bottom-color:color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.bar__left{
+  display:flex; align-items:center;
+  gap:.6rem;
+}
+
+.bar__mark{
+  display:inline-flex; align-items:center; gap:.55rem;
+  color:var(--fg); text-decoration:none; font-weight:500;
+}
+
+/* --- the beta tag ---
+   Set in the mono, like the other two labels up here. It says what it is
+   on hover rather than spelling it out permanently in the bar. */
+.beta{
+  position:relative;
+  display:inline-flex; align-items:center;
+  padding:.16rem .42rem .18rem;
+  border:1px solid var(--line-2); border-radius:100px;
+  font-family:'IBM Plex Mono',ui-monospace,monospace;
+  font-size:.5625rem; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--dim);
+  cursor:default;
+  transition:color .25s var(--ease), border-color .25s var(--ease);
+}
+.beta:hover,
+.beta:focus-visible{ color:var(--mid); border-color:var(--mid); }
+
+.beta__tip{
+  position:absolute; top:calc(100% + .5rem); left:0;
+  z-index:40;
+  padding:.3rem .65rem;
+  border-radius:100px;
+  background:var(--fg); color:var(--bg);
+  font-family:var(--sans);
+  font-size:.6875rem; font-weight:500; letter-spacing:-.01em;
+  text-transform:none;
+  white-space:nowrap;
+  pointer-events:none;
+  opacity:0; visibility:hidden;
+  transform:translateY(-3px);
+  transition:opacity .22s var(--ease), transform .22s var(--ease), visibility .22s var(--ease);
+}
+.beta:hover .beta__tip,
+.beta:focus-visible .beta__tip{ opacity:1; visibility:visible; transform:none; }
+
+/* --- the mark ---
+   A board and three raised sticks, which is the least a clapperboard can
+   be and still read as one. Hover it and the sticks come down: the same
+   gesture the board in the header answers to. */
+.mark{ display:block; flex:none; }
+.mark__board{
+  fill:none; stroke:currentColor;
+  stroke-width:1.7;
+}
+.mark__stick{
+  fill:currentColor;
+  transform-box:view-box;
+  transform-origin:2.6px 9.6px;      /* the hinge, in viewBox units */
+  transition:transform .3s var(--ease);
+}
+.bar__mark:hover .mark__stick,
+.bar__mark:focus-visible .mark__stick{ transform:rotate(10.2deg); }
+
+.bar__right{
+  display:flex; align-items:center;
+  gap:clamp(.85rem,2vw,1.25rem);
+}
+.bar__count{ font-variant-numeric:tabular-nums; }
+
+.bar__sep{
+  width:1px; height:13px;
+  background:var(--line-2);
+}
+
+/* ==================  AURORA SLIDER  ============================
+   One control for two things: further right is brighter and faster.
+   The track carries its own fill, so there's no second element to
+   keep in sync — --fill is the only thing script touches.        */
+
+.aur{
+  display:flex; align-items:center;
+  gap:0;                          /* the wrap reserves its own room — see below */
+  user-select:none;
+}
+
+.aur__name{
+  font-size:.8125rem; color:var(--dim);
+  letter-spacing:-.005em;
+  transition:color .25s var(--ease);
+}
+.aur:hover .aur__name{ color:var(--mid); }
+
+/* everything but the readout grows together on hover — script sets the
+   scale, so no transition here or it would fight the frame loop */
+.aur__wrap{
+  display:flex; align-items:center;
+  gap:.45rem;
+  /* while you drag, this grows by WRAP_SCALE and its ends pull a further
+     OVERFLOW_MAX px outward. Transforms take up no layout, so that room has
+     to be reserved here or the label and the readout end up underneath it.
+     Worst case is ~19px, hence 20 — any more and the bar looks gappy. */
+  margin-inline:1.25rem;
+  touch-action:none;
+  opacity:.7;
+  will-change:transform;
+}
+
+.aur__icon{
+  display:grid; place-items:center;
+  color:var(--mid);
+  will-change:transform;
+}
+
+/* the kick when the drag runs past an end */
+.aur__icon.is-kick{ animation:aurKick .25s var(--ease); }
+@keyframes aurKick{
+  0%{ transform:scale(1); } 45%{ transform:scale(1.4); } 100%{ transform:scale(1); }
+}
+
+.aur__root{
+  position:relative;
+  display:flex; align-items:center;
+  width:84px;
+  padding:.6rem 0;               /* generous grab area in a thin bar */
+  cursor:grab;
+  touch-action:none;
+}
+.aur__root:active{ cursor:grabbing; }
+.aur__root:focus{ outline:none; }
+.aur__root:focus-visible .aur__track{
+  box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--fg);
+}
+
+.aur__trackwrap{
+  display:flex; flex-grow:1;
+  height:3px;
+  will-change:transform;
+}
+
+.aur__track{
+  position:relative;
+  flex-grow:1; height:100%;
+  overflow:hidden;
+  border-radius:999px;
+  background:var(--line-2);
+}
+
+.aur__range{
+  position:absolute; inset:0 auto 0 0;
+  height:100%;
+  border-radius:999px;
+  background:var(--fg);
+}
+
+/* --- readout --- */
+.aur__val{
+  min-width:4.5ch;                 /* holds width from 0% to 100%, no jitter */
+  font-size:.8125rem;
+  color:var(--mid);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.01em;
+  text-align:right;
+}
+
+/* the bar gets tight before the gallery does */
+@media (max-width:900px){ .aur__name{ display:none; } }
+@media (max-width:760px){
+  .aur,
+  .aur + .bar__sep{ display:none; }
+}
+
+/* --- the ASCII switch ---
+   The aurora control with two stops instead of a hundred: same label,
+   same hairline track, same readout. On, the track fills and the handle
+   sits at the far end — exactly what the slider looks like at 100%. */
+.asc{
+  display:flex; align-items:center;
+  gap:.6rem;
+  user-select:none;
+}
+
+.asc__name{
+  font-size:.8125rem; color:var(--dim);
+  letter-spacing:-.005em;
+  transition:color .25s var(--ease);
+}
+.asc:hover .asc__name{ color:var(--mid); }
+
+.asc__sw{
+  display:flex; align-items:center;
+  padding:.6rem 0;               /* generous hit area in a thin bar */
+  border:0; background:none;
+  cursor:pointer;
+  opacity:.7;
+  transition:opacity .25s var(--ease), transform .25s var(--ease);
+}
+.asc:hover .asc__sw{ opacity:1; transform:scale(1.12); }
+.asc__sw:focus{ outline:none; }
+.asc__sw:focus-visible .asc__track{
+  box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--fg);
+}
+
+.asc__track{
+  position:relative;
+  width:30px; height:3px;
+  border-radius:999px;
+  background:var(--line-2);
+  transition:background .3s var(--ease);
+}
+.asc__knob{
+  position:absolute; top:50%; left:0;
+  width:9px; height:9px; margin-top:-4.5px;
+  border-radius:50%;
+  background:var(--dim);
+  transition:transform .3s var(--ease), background .3s var(--ease), box-shadow .3s var(--ease);
+}
+
+.asc__sw[aria-checked="true"] .asc__track{ background:var(--fg); }
+.asc__sw[aria-checked="true"] .asc__knob{
+  transform:translateX(21px);
+  background:var(--fg);
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--fg) 13%, transparent);
+}
+
+.asc__val{
+  min-width:2.4ch;                 /* holds width across On and Off */
+  font-size:.8125rem;
+  color:var(--mid);
+  letter-spacing:-.01em;
+  text-align:right;
+}
+
+/* it switches something that isn't on screen at this width */
+@media (max-width:1340px){
+  .asc,
+  .asc + .bar__sep{ display:none; }
+}
+
+.bar__gh{
+  display:grid; place-items:center;
+  width:28px; height:28px; margin-right:-5px;
+  border-radius:50%;
+  color:var(--mid);
+  transition:color .25s var(--ease), background .25s var(--ease);
+}
+.bar__gh:hover{ color:var(--fg); background:var(--raise); }
+.bar__gh svg{ display:block; }
+
+/* ==================  INTRO  ==================================== */
+
+.intro{
+  max-width:1560px; margin:0 auto;
+  /* enough air under the bar that the headline isn't crowded by it,
+     while still leaving the first row of films well above the fold */
+  padding:clamp(7rem,16vh,10rem) var(--pad) clamp(2rem,4vh,3.25rem);
+  /* type down the left, the slate down the right — a column each, so the
+     two can never land on top of one another whatever the headline does */
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:start;
+}
+.intro__h,
+.intro__sub,
+.stats{ grid-column:1; }
+
+/* each piece rises in sequence — CSS only, so it never depends on script */
+.intro > *{
+  opacity:0;
+  animation:introIn .85s var(--ease) forwards;
+}
+.intro > :nth-child(1){ animation-delay:.02s; }
+.intro > :nth-child(2){ animation-delay:.10s; }
+.intro > :nth-child(3){ animation-delay:.20s; }
+.intro > :nth-child(4){ animation-delay:.30s; }
+
+@keyframes introIn{
+  from{ opacity:0; transform:translateY(14px); }
+  to  { opacity:1; transform:none; }
+}
+
+/* wide enough that each clause holds its own line — the break is set
+   by the spans, never by the measure running out */
+.intro__h{
+  max-width:27ch;
+  margin:0;
+  font-size:clamp(2.2rem,5.4vw,4.5rem);
+  font-weight:500;
+  line-height:1.04;
+  letter-spacing:-.042em;
+}
+.intro__l1,
+.intro__l2{ display:block; }
+
+/* the second clause steps back so the headline has depth, not just size */
+.intro__l2{ color:var(--mid); }
+
+.intro__sub{
+  max-width:52ch;
+  margin:clamp(1.25rem,3vh,1.75rem) 0 0;
+  font-size:clamp(1rem,1.15vw,1.125rem);
+  line-height:1.6;
+  color:var(--mid);
+  letter-spacing:-.01em;
+  text-wrap:pretty;
+}
+
+/* --- the numbers ---
+   Filled from the archive itself, so the header can't drift out of date. */
+.stats{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:1.75rem 1.5rem;
+  max-width:900px;
+  margin:clamp(2rem,4.5vh,3rem) 0 0;
+  padding-top:1.5rem;
+  border-top:1px solid var(--line);
+}
+.stats__item{
+  display:flex; flex-direction:column-reverse;   /* value reads above its label */
+  min-width:0;
+}
+.stats dt{
+  margin:.45rem 0 0;
+  font-size:.8125rem; color:var(--dim);
+  letter-spacing:-.005em;
+}
+.stats dd{
+  margin:0;
+  font-size:clamp(1.4rem,2.4vw,2rem);
+  font-weight:500;
+  line-height:1.1;
+  letter-spacing:-.035em;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+
+@media (max-width:760px){
+  .stats{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:1.5rem 1.25rem;
+  }
+}
+
+/* ==================  THE SLATE  ================================
+   A three.js scene resolved to characters — the whole thing lives in
+   clapper.js. The canvas is transparent, so the aurora carries on behind
+   it. It only appears where there's genuinely room beside the headline;
+   below that the type takes the full width and nothing is downloaded. */
+
+.slate{
+  position:relative;
+  grid-column:2;
+  grid-row:1 / span 3;
+  align-self:stretch;
+  justify-self:end;
+  width:clamp(320px,27vw,540px);
+  min-height:min(50vh,470px);        /* the board is framed to this box, so its
+                                        height is what the art can grow into */
+  margin-left:clamp(2rem,4vw,4rem);
+  cursor:grab;
+  touch-action:none;                 /* drag turns it, it doesn't pan the page */
+}
+/* switched off it keeps its column, so the headline and the figures don't
+   reflow around it every time you flick the switch */
+.slate.is-off{ visibility:hidden; }
+
+.slate canvas{
+  position:absolute; inset:0; margin:auto;   /* the grid may not fill the box exactly */
+  display:block;
+  image-rendering:pixelated;
+}
+
+/* no room for it beside the type — and no three.js fetched either */
+@media (max-width:1340px){
+  .intro{ display:block; }
+  .slate{ display:none; }
+}
+
+/* ==================  GALLERY  ==================================
+   Free-flowing: no snap, no fixed-height panels. Two staggered
+   columns with a lot of air, so scrolling feels like walking past
+   work on a wall rather than clicking through slides.            */
+
+/* Masonry, not a grid. Script drops each card into whichever column is
+   currently shortest, so cards pack tight against one another instead of
+   every row stretching to match its tallest card and leaving a hole under
+   the short ones. */
+.gallery{
+  display:flex;
+  align-items:flex-start;
+  gap:clamp(1rem,2.2vw,2.25rem);
+  max-width:1560px; margin:0 auto;
+  padding:0 var(--pad);
+}
+
+.gallery__col{
+  flex:1 1 0; min-width:0;
+  display:flex; flex-direction:column;
+  gap:clamp(1.75rem,3vw,2.75rem);
+}
+
+/* the collage stagger: a drop per column, which offsets the whole run
+   rather than punching gaps between individual cards */
+.gallery__col:nth-child(2){ margin-top:clamp(3rem,7vw,7rem);      }
+.gallery__col:nth-child(3){ margin-top:clamp(1rem,2.8vw,2.75rem); }
+.gallery__col:nth-child(4){ margin-top:clamp(2rem,5vw,4.75rem);   }
+
+/* Ragged edges. Each card carries a shape from a seven-step cycle keyed
+   to its place in the archive, not its place in a column — so the three
+   columns never fall into the same rhythm. Because the poster box is
+   locked to 2:3, a narrower card is also a shorter one: this varies
+   height, width and edge alignment at once, and crops nothing. */
+.film[data-shape="0"]{ width:100%; align-self:flex-start; }
+.film[data-shape="1"]{ width:84%;  align-self:flex-end;
+                       margin-top:clamp(1rem,2.4vw,2.5rem); }
+.film[data-shape="2"]{ width:96%;  align-self:flex-start; }
+.film[data-shape="3"]{ width:78%;  align-self:flex-end;
+                       margin-top:clamp(1.75rem,3.6vw,3.75rem); }
+.film[data-shape="4"]{ width:91%;  align-self:flex-start;
+                       margin-top:clamp(.5rem,1.2vw,1.25rem); }
+.film[data-shape="5"]{ width:87%;  align-self:flex-end; }
+.film[data-shape="6"]{ width:100%; align-self:flex-start;
+                       margin-top:clamp(1.25rem,2.8vw,2.875rem); }
+
+.film{
+  position:relative;
+  display:block; width:100%;
+  padding:0; border:0; background:none;
+  color:inherit; font:inherit; text-align:left;
+  cursor:pointer;
+  perspective:900px;          /* the depth the tilt is read against */
+}
+
+/* --- artwork --- */
+.film__art{
+  position:relative;
+  aspect-ratio:2/3;
+  overflow:hidden;
+  border-radius:4px;
+  background:var(--raise);
+  box-shadow:0 1px 0 rgba(255,255,255,.05) inset;
+  transition:transform .6s var(--ease), box-shadow .6s var(--ease);
+  will-change:transform;
+}
+.film__art img{
+  width:100%; height:100%; object-fit:cover;
+  transition:transform .9s var(--ease), filter .6s var(--ease);
+}
+
+.film:hover .film__art{
+  box-shadow:0 30px 60px -30px rgba(0,0,0,.85);
+}
+
+/* no tilt available (touch, coarse pointer, reduced motion) — keep the
+   original lift so the card still answers the cursor */
+html:not(.tilt) .film:hover .film__art{ transform:translateY(-6px); }
+html:not(.tilt) .film:hover .film__art img{ transform:scale(1.025); }
+
+/* script drives the transform frame by frame, so it must not be
+   transitioned — except on the way out, where CSS eases it home */
+html.tilt .film__art{ transition:box-shadow .6s var(--ease); }
+html.tilt .film__art.is-releasing{
+  transition:transform .55s var(--ease), box-shadow .6s var(--ease);
+}
+
+/* --- the cursor tooltip --- */
+.tilt-tip{
+  position:fixed; left:0; top:0; z-index:35;
+  pointer-events:none;
+  padding:.3rem .65rem;
+  border-radius:100px;
+  background:var(--fg); color:var(--bg);
+  font-size:.6875rem; font-weight:500; letter-spacing:-.01em;
+  white-space:nowrap;
+  opacity:0;
+  transition:opacity .22s var(--ease);
+  will-change:transform;
+}
+.tilt-tip.is-on{ opacity:1; }
+
+/* placeholder — names the file to drop in */
+.film__blank{
+  display:flex; align-items:flex-end;
+  height:100%; padding:1.75rem;
+  border:1px dashed var(--line-2);
+  border-radius:4px;
+  background:var(--raise);
+}
+.film__blank span{
+  display:flex; flex-direction:column; gap:.5rem;
+  font-size:.8125rem; color:var(--dim); letter-spacing:-.01em;
+}
+.film__blank code{
+  font-family:ui-monospace,'SFMono-Regular',Consolas,monospace;
+  font-size:.75rem;
+  color:var(--mid);
+  word-break:break-all;
+}
+
+/* --- caption --- */
+.film__cap{
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:baseline;
+  gap:.5rem 1.5rem;
+  margin-top:1.5rem;
+}
+
+.film__name{
+  grid-column:1;
+  margin:0;
+  font-size:clamp(1.05rem,1.5vw,1.375rem);
+  font-weight:500;
+  letter-spacing:-.02em;
+  line-height:1.2;
+}
+
+.film__score{
+  grid-column:2; grid-row:1;
+  font-size:clamp(1.05rem,1.5vw,1.375rem);
+  font-weight:400;
+  color:var(--mid);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em;
+}
+
+.film__meta{
+  grid-column:1 / -1;
+  margin:0;
+  font-size:.875rem;
+  color:var(--dim);
+  letter-spacing:-.005em;
+}
+
+.film__verdict{
+  grid-column:1 / -1;
+  max-width:42ch;
+  margin:.75rem 0 0;
+  font-family:var(--serif);
+  font-size:1.0625rem;
+  font-weight:300;
+  line-height:1.5;
+  color:var(--mid);
+  text-wrap:pretty;
+}
+
+/* hairline that draws in on hover — the only flourish */
+.film__rule{
+  grid-column:1 / -1;
+  height:1px; margin-top:1.25rem;
+  background:var(--line);
+  position:relative; overflow:hidden;
+}
+.film__rule::after{
+  content:""; position:absolute; inset:0;
+  background:var(--fg);
+  transform:scaleX(0); transform-origin:left;
+  transition:transform .7s var(--ease);
+}
+.film:hover .film__rule::after{ transform:scaleX(1); }
+
+/* --- narrow --- */
+/* At four across the columns are already narrow, so the ragged inset is
+   pulled in — the same rhythm, without shrinking any poster to a stamp.
+   The vertical offsets carry the unevenness here instead. */
+@media (min-width:1401px){
+  .film[data-shape="1"]{ width:90%; }
+  .film[data-shape="3"]{ width:87%; }
+  .film[data-shape="4"]{ width:95%; }
+  .film[data-shape="5"]{ width:93%; }
+}
+
+@media (max-width:640px){
+  .gallery__col{ gap:clamp(2.5rem,9vw,3.5rem); }
+  .gallery__col:nth-child(n){ margin-top:0; }   /* nothing to stagger against */
+  /* one column is too narrow to give away — full width, keep the rhythm */
+  .film[data-shape]{ width:100%; align-self:stretch; }
+  .film__verdict{ font-size:1rem; }
+}
+
+/* ==================  TAIL / FOOT  ============================== */
+
+.tail{
+  max-width:1560px; margin:0 auto;
+  padding:clamp(6rem,14vh,10rem) var(--pad) 0;
+  font-size:.875rem; color:var(--dim);
+}
+
+.foot{
+  max-width:1560px;
+  margin:clamp(6rem,14vh,10rem) auto 0;
+  padding:clamp(2.5rem,5vh,3.5rem) var(--pad) clamp(2.5rem,5vh,3.5rem);
+  border-top:1px solid var(--line);
+  font-size:.875rem;
+}
+
+.foot__top{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:clamp(2.5rem,6vw,6rem);
+  align-items:start;
+}
+
+.foot__mark{
+  display:inline-block;
+  color:var(--fg); text-decoration:none;
+  font-size:1.0625rem; font-weight:500; letter-spacing:-.02em;
+}
+.foot__blurb{
+  max-width:42ch;
+  margin:.85rem 0 0;
+  color:var(--dim);
+  line-height:1.6;
+  text-wrap:pretty;
+}
+
+.foot__cols{
+  display:flex;
+  gap:clamp(2.5rem,6vw,5.5rem);
+}
+.foot__col{ min-width:0; }
+
+.foot__h{
+  margin:0 0 .9rem;
+  font-size:.8125rem; font-weight:500;
+  color:var(--fg);
+  letter-spacing:-.005em;
+}
+.foot__line{
+  margin:0 0 .5rem;
+  color:var(--dim);
+  white-space:nowrap;
+}
+.foot__line:last-child{ margin-bottom:0; }
+
+/* stacked, on the same rhythm as the Archive column's lines */
+.foot__links{
+  display:flex; flex-direction:column; align-items:flex-start;
+  gap:.5rem;
+}
+.foot__link{
+  display:inline-flex; align-items:baseline; gap:.3rem;
+  color:var(--mid); text-decoration:none;
+  transition:color .25s var(--ease);
+}
+.foot__link:hover{ color:var(--fg); }
+.foot__out{
+  font-size:.75em;
+  transition:transform .25s var(--ease);
+}
+.foot__link:hover .foot__out{ transform:translate(2px,-2px); }
+
+/* TMDB's terms ask for this line wherever their artwork is published */
+.foot__legal{
+  margin:1.25rem 0 0;
+  max-width:64ch;
+  font-size:.75rem; line-height:1.6;
+  color:var(--dim);
+  text-wrap:pretty;
+}
+.foot__legal a{
+  color:var(--dim);
+  text-decoration:underline; text-underline-offset:2px;
+  text-decoration-color:var(--line-2);
+  transition:color .25s var(--ease), text-decoration-color .25s var(--ease);
+}
+.foot__legal a:hover{ color:var(--mid); text-decoration-color:var(--mid); }
+
+/* fine print */
+.foot__base{
+  display:flex; flex-wrap:wrap;
+  justify-content:space-between; align-items:center;
+  gap:.75rem 2rem;
+  margin-top:clamp(2.5rem,5vh,3.5rem);
+  padding-top:1.5rem;
+  border-top:1px solid var(--line);
+  font-size:.8125rem; color:var(--dim);
+}
+.foot__set{ font-variant-numeric:tabular-nums; }
+
+.foot__up{
+  display:inline-flex; align-items:center; gap:.4rem;
+  color:var(--dim); text-decoration:none;
+  transition:color .25s var(--ease);
+}
+.foot__up:hover{ color:var(--fg); }
+.foot__up span{ transition:transform .25s var(--ease); }
+.foot__up:hover span{ transform:translateY(-2px); }
+
+@media (max-width:760px){
+  .foot__top{
+    grid-template-columns:minmax(0,1fr);
+    gap:2.5rem;
+  }
+  .foot__cols{ gap:clamp(2rem,10vw,3.5rem); }
+  .foot__base{ justify-content:flex-start; }
+  .foot__set{ order:3; width:100%; }
+}
+
+/* ==================  REVEAL  ===================================
+   The hidden state is added by script, so if script never runs the
+   gallery is simply all there.                                    */
+
+.reveal .film{
+  opacity:0;
+  transform:translateY(16px);
+}
+.reveal .film.is-in{
+  opacity:1;
+  transform:none;
+  transition:opacity .7s var(--ease), transform .8s var(--ease);
+}
+
+/* ==================  REVIEW  =================================== */
+
+.view{ position:fixed; inset:0; z-index:50; }
+.view[hidden]{ display:none; }
+
+.view__scrim{
+  position:absolute; inset:0;
+  background:rgba(6,6,7,.6);
+  backdrop-filter:blur(8px);
+  animation:fade .25s var(--ease) both;
+}
+@keyframes fade{ from{opacity:0} to{opacity:1} }
+
+.view__panel{
+  position:absolute; inset:0;
+  overflow-y:auto; overscroll-behavior:contain;
+  background:var(--bg);
+  animation:lift .45s var(--ease) both;
+}
+@keyframes lift{
+  from{ opacity:0; transform:translateY(14px); }
+  to  { opacity:1; transform:none; }
+}
+
+.view__bar{
+  position:sticky; top:0; z-index:2;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:1.15rem var(--pad);
+  font-size:.8125rem; color:var(--mid);
+  background:color-mix(in srgb, var(--bg) 52%, transparent);
+  -webkit-backdrop-filter:blur(26px) saturate(1.9);
+  backdrop-filter:blur(26px) saturate(1.9);
+  border-bottom:1px solid color-mix(in srgb, var(--fg) 8%, transparent);
+}
+.view__close{
+  padding:.4rem .85rem;
+  border:1px solid var(--line-2); border-radius:100px;
+  background:none; color:var(--fg);
+  font:inherit; font-size:.8125rem; cursor:pointer;
+  transition:background .25s var(--ease), border-color .25s var(--ease);
+}
+.view__close:hover{ background:var(--raise); border-color:var(--mid); }
+
+.view__body{
+  display:grid;
+  grid-template-columns:minmax(0,340px) minmax(0,1fr);
+  gap:clamp(2.5rem,6vw,6rem);
+  align-items:start;
+  max-width:1240px; margin:0 auto;
+  padding:clamp(3rem,8vh,5.5rem) var(--pad) clamp(5rem,12vh,8rem);
+}
+
+.view__art{ position:sticky; top:6rem; }
+.view__figure{
+  margin:0; border-radius:4px; overflow:hidden;
+  background:var(--raise);
+}
+.view__figure img{ width:100%; aspect-ratio:2/3; object-fit:cover; }
+.view__figure .film__blank{ aspect-ratio:2/3; }
+
+.view__title{
+  margin:0;
+  font-size:clamp(2rem,4.5vw,3.25rem);
+  font-weight:500; line-height:1.05; letter-spacing:-.035em;
+  text-wrap:balance;
+}
+.view__verdict{
+  max-width:46ch;
+  margin:1.25rem 0 0;
+  font-family:var(--serif);
+  font-size:clamp(1.1rem,1.8vw,1.35rem);
+  font-weight:300; font-style:italic; line-height:1.45;
+  color:var(--mid);
+  text-wrap:pretty;
+}
+
+.facts{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr));
+  gap:1.5rem 1.25rem;
+  margin:clamp(2.25rem,5vh,3rem) 0;
+  padding:1.75rem 0;
+  border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);
+}
+.facts dt{
+  margin:0 0 .35rem;
+  font-size:.8125rem; color:var(--dim); font-weight:400;
+}
+.facts dd{
+  margin:0;
+  font-size:1.0625rem; font-weight:500;
+  font-variant-numeric:tabular-nums; letter-spacing:-.015em;
+}
+
+.view__pull{
+  max-width:38ch;
+  margin:0 0 2.5rem; padding:0 0 0 1.25rem;
+  border-left:1px solid var(--line-2);
+  font-size:clamp(1.15rem,2vw,1.5rem);
+  font-weight:400; line-height:1.35; letter-spacing:-.02em;
+  text-wrap:pretty;
+}
+
+.prose{ max-width:62ch; }
+.prose p{
+  margin:0 0 1.4em;
+  font-family:var(--serif);
+  font-size:1.0625rem; font-weight:300;
+  line-height:1.75; color:#D6D6D9;
+  text-wrap:pretty;
+}
+.prose p:last-child{ margin-bottom:0; }
+
+@media (max-width:820px){
+  .view__body{ grid-template-columns:minmax(0,1fr); }
+  .view__art{ position:static; max-width:230px; }
+}
+
+/* ==================  QUIET  ==================================== */
+
+@media (prefers-reduced-motion: reduce){
+  html{ scroll-behavior:auto; }
+  *,*::before,*::after{
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+  }
+  .reveal .film{ opacity:1; transform:none; }
+  .intro > *{ opacity:1; transform:none; }
+  .aurora,
+  .aurora::before,
+  .aurora::after{ animation:none; }
+}

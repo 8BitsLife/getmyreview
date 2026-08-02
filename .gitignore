@@ -1,0 +1,15 @@
+# Never commit this. If the repo is ever public, the key is public.
+tmdb-key.txt
+
+# Local editor / tooling config, not part of the site
+.claude/
+
+# Vercel's local link to the project
+.vercel/
+
+# Review screenshots — source material, not site content
+images/new reviews/
+
+.DS_Store
+Thumbs.db
+node_modules/
